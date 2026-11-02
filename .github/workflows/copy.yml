@@ -28,4 +28,20 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run copy program
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          SESSION_STRING: ${{ secrets.SESSION_STRING }}
+          SOURCE_CHANNEL_ID: ${{ secrets.SOURCE_CHANNEL_ID }}
+          DESTINATION_GROUP_ID: ${{ secrets.DESTINATION_GROUP_ID }}
         run: python main.py
+
+      - name: Save message position
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f state.json ]; then
+            git add state.json
+            git diff --cached --quiet || git commit -m "Update message position"
+            git push
+          fi

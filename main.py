@@ -1,3 +1,4 @@
+
 import os
 import json
 from telethon.sync import TelegramClient
@@ -10,6 +11,9 @@ SESSION_STRING = os.environ["SESSION_STRING"]
 SOURCE_ID = int(os.environ["SOURCE_CHANNEL_ID"])
 DESTINATION_ID = int(os.environ["DESTINATION_GROUP_ID"])
 
+# 목적지 그룹의 해외증시 주제 ID
+TOPIC_ID = 24
+
 STATE_FILE = "state.json"
 
 
@@ -17,7 +21,9 @@ def find_dialog(client, target_id):
     for dialog in client.iter_dialogs():
         if dialog.id == target_id:
             return dialog.entity
-    raise ValueError(f"그룹 또는 채널을 찾을 수 없습니다: {target_id}")
+    raise ValueError(
+        f"그룹 또는 채널을 찾을 수 없습니다: {target_id}"
+    )
 
 
 def save_state(state):
@@ -37,8 +43,10 @@ with TelegramClient(
     if os.path.exists(STATE_FILE):
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             state = json.load(f)
+
         state.setdefault("last_id", 0)
         state.setdefault("copies", {})
+
     else:
         latest = client.get_messages(source, limit=1)
         last_id = latest[0].id if latest else 0
@@ -47,12 +55,13 @@ with TelegramClient(
             "last_id": last_id,
             "copies": {}
         }
+
         save_state(state)
 
         print("최초 실행 완료. 이후 새 게시물부터 감시합니다.")
         raise SystemExit
 
-    # 1. 기존에 복사한 원본 게시물의 삭제 여부 확인
+    # 1. 원본 게시물 삭제 여부 확인
     for source_message_id, destination_ids in list(
         state["copies"].items()
     ):
@@ -101,7 +110,8 @@ with TelegramClient(
                 sent = client.send_file(
                     destination,
                     media_path,
-                    caption=message.message or ""
+                    caption=message.message or "",
+                    reply_to=TOPIC_ID
                 )
             finally:
                 if os.path.exists(media_path):
@@ -116,17 +126,22 @@ with TelegramClient(
             sent = client.send_message(
                 destination,
                 message.message,
-                link_preview=False
+                link_preview=False,
+                reply_to=TOPIC_ID
             )
+
             destination_ids = [sent.id]
 
-        # 원본 게시물과 목적지 복사본의 ID 연결 기록
+        # 원본과 복사본의 ID 연결 기록
         if destination_ids:
             state["copies"][str(message.id)] = destination_ids
 
         state["last_id"] = message.id
         save_state(state)
 
-        print(f"게시물 복사 처리 완료: {message.id}")
+        print(
+            f"게시물 복사 완료: {message.id} "
+            f"→ 해외증시 주제({TOPIC_ID})"
+        )
 
     print("작업 완료")

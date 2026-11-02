@@ -3,7 +3,6 @@ import json
 from telethon.sync import TelegramClient
 from telethon.sessions import StringSession
 
-# GitHub Secrets에서 정보 가져오기
 API_ID = int(os.environ["API_ID"])
 API_HASH = os.environ["API_HASH"]
 SESSION_STRING = os.environ["SESSION_STRING"]
@@ -18,43 +17,67 @@ def find_dialog(client, target_id):
     for dialog in client.iter_dialogs():
         if dialog.id == target_id:
             return dialog.entity
-    raise ValueError(
-        f"그룹을 찾을 수 없습니다. ID 확인 필요: {target_id}"
-    )
+    raise ValueError(f"그룹 또는 채널을 찾을 수 없습니다: {target_id}")
+
+
+def save_state(state):
+    temp_file = STATE_FILE + ".tmp"
+    with open(temp_file, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False)
+    os.replace(temp_file, STATE_FILE)
 
 
 with TelegramClient(
-    StringSession(SESSION_STRING),
-    API_ID,
-    API_HASH
+    StringSession(SESSION_STRING), API_ID, API_HASH
 ) as client:
 
     source = find_dialog(client, SOURCE_ID)
     destination = find_dialog(client, DESTINATION_ID)
 
-    # 마지막으로 복사한 게시글 ID 확인
     if os.path.exists(STATE_FILE):
         with open(STATE_FILE, "r", encoding="utf-8") as f:
-            last_id = json.load(f)["last_id"]
-
+            state = json.load(f)
+        state.setdefault("last_id", 0)
+        state.setdefault("copies", {})
     else:
-        # 최초 실행에서는 과거 게시물을 복사하지 않고
-        # 현재 가장 최근 게시글부터 감시 시작
         latest = client.get_messages(source, limit=1)
-
         last_id = latest[0].id if latest else 0
 
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump({"last_id": last_id}, f)
+        state = {
+            "last_id": last_id,
+            "copies": {}
+        }
+        save_state(state)
 
         print("최초 실행 완료. 이후 새 게시물부터 감시합니다.")
         raise SystemExit
 
-    # 새 게시글 확인
+    # 1. 기존에 복사한 원본 게시물의 삭제 여부 확인
+    for source_message_id, destination_ids in list(
+        state["copies"].items()
+    ):
+        original = client.get_messages(
+            source, ids=int(source_message_id)
+        )
+
+        if original is None:
+            client.delete_messages(
+                destination, destination_ids
+            )
+
+            print(
+                f"원본 삭제 확인: {source_message_id} "
+                "→ 목적지 복사본 삭제 완료"
+            )
+
+            del state["copies"][source_message_id]
+            save_state(state)
+
+    # 2. 새 게시물 확인
     messages = list(
         client.iter_messages(
             source,
-            min_id=last_id,
+            min_id=state["last_id"],
             reverse=True,
             limit=100
         )
@@ -64,38 +87,46 @@ with TelegramClient(
         print("새 게시글이 없습니다.")
 
     for message in messages:
+        destination_ids = []
 
         if message.media:
-            # 사진 및 미디어 다운로드 후 새 메시지로 전송
             media_path = client.download_media(message)
 
-            if media_path:
-                try:
-                    client.send_file(
-                        destination,
-                        media_path,
-                        caption=message.message or ""
-                    )
-                    print(f"미디어 게시글 복사 완료: {message.id}")
+            if not media_path:
+                raise RuntimeError(
+                    f"미디어 다운로드 실패: {message.id}"
+                )
 
-                finally:
-                    if os.path.exists(media_path):
-                        os.remove(media_path)
+            try:
+                sent = client.send_file(
+                    destination,
+                    media_path,
+                    caption=message.message or ""
+                )
+            finally:
+                if os.path.exists(media_path):
+                    os.remove(media_path)
+
+            if isinstance(sent, list):
+                destination_ids = [item.id for item in sent]
+            else:
+                destination_ids = [sent.id]
 
         elif message.message:
-            # 텍스트 게시글 복사
-            client.send_message(
+            sent = client.send_message(
                 destination,
                 message.message,
                 link_preview=False
             )
-            print(f"텍스트 게시글 복사 완료: {message.id}")
+            destination_ids = [sent.id]
 
-        # 성공적으로 처리한 게시글 ID 저장
-        last_id = message.id
+        # 원본 게시물과 목적지 복사본의 ID 연결 기록
+        if destination_ids:
+            state["copies"][str(message.id)] = destination_ids
 
-    # 마지막 게시글 ID 기록
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump({"last_id": last_id}, f)
+        state["last_id"] = message.id
+        save_state(state)
+
+        print(f"게시물 복사 처리 완료: {message.id}")
 
     print("작업 완료")

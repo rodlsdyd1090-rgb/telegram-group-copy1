@@ -5,6 +5,7 @@ import time
 
 from telethon.sync import TelegramClient
 from telethon.sessions import StringSession
+from telethon.tl import types
 
 API_ID = int(os.environ["API_ID"])
 API_HASH = os.environ["API_HASH"]
@@ -18,7 +19,7 @@ TOPIC_ID = 24
 
 STATE_FILE = "state.json"
 
-# 다운로드 재시도 설정
+# 미디어 다운로드 재시도 설정
 DOWNLOAD_RETRIES = 5
 DOWNLOAD_RETRY_DELAY = 10
 
@@ -45,7 +46,6 @@ def save_state(state):
 def download_with_retry(client, message):
     for attempt in range(1, DOWNLOAD_RETRIES + 1):
         try:
-            # 연결이 끊어졌다면 재연결
             if not client.is_connected():
                 print("텔레그램 연결 복구 시도...")
                 client.connect()
@@ -92,6 +92,7 @@ with TelegramClient(
     source = find_dialog(client, SOURCE_ID)
     destination = find_dialog(client, DESTINATION_ID)
 
+    # 저장된 진행 위치 불러오기
     if os.path.exists(STATE_FILE):
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             state = json.load(f)
@@ -150,8 +151,18 @@ with TelegramClient(
     for message in messages:
         destination_ids = []
 
-        if message.media:
-            media_path = download_with_retry(client, message)
+        # 웹페이지 미리보기는 실제 첨부파일이 아니므로 제외
+        is_webpage_preview = isinstance(
+            message.media,
+            types.MessageMediaWebPage
+        )
+
+        # 3. 실제 사진·동영상·파일인 경우
+        if message.media and not is_webpage_preview:
+
+            media_path = download_with_retry(
+                client, message
+            )
 
             try:
                 sent = client.send_file(
@@ -166,10 +177,13 @@ with TelegramClient(
                     os.remove(media_path)
 
             if isinstance(sent, list):
-                destination_ids = [item.id for item in sent]
+                destination_ids = [
+                    item.id for item in sent
+                ]
             else:
                 destination_ids = [sent.id]
 
+        # 4. 일반 글 또는 웹링크 게시물인 경우
         elif message.message:
             sent = client.send_message(
                 destination,
@@ -180,7 +194,7 @@ with TelegramClient(
 
             destination_ids = [sent.id]
 
-        # 원본과 복사본의 ID 연결 기록
+        # 5. 원본과 복사본 ID 연결 기록
         if destination_ids:
             state["copies"][str(message.id)] = destination_ids
 

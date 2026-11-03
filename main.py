@@ -1,6 +1,8 @@
 
 import os
 import json
+import time
+
 from telethon.sync import TelegramClient
 from telethon.sessions import StringSession
 
@@ -16,11 +18,16 @@ TOPIC_ID = 24
 
 STATE_FILE = "state.json"
 
+# 다운로드 재시도 설정
+DOWNLOAD_RETRIES = 5
+DOWNLOAD_RETRY_DELAY = 10
+
 
 def find_dialog(client, target_id):
     for dialog in client.iter_dialogs():
         if dialog.id == target_id:
             return dialog.entity
+
     raise ValueError(
         f"그룹 또는 채널을 찾을 수 없습니다: {target_id}"
     )
@@ -28,13 +35,58 @@ def find_dialog(client, target_id):
 
 def save_state(state):
     temp_file = STATE_FILE + ".tmp"
+
     with open(temp_file, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
+
     os.replace(temp_file, STATE_FILE)
 
 
+def download_with_retry(client, message):
+    for attempt in range(1, DOWNLOAD_RETRIES + 1):
+        try:
+            # 연결이 끊어졌다면 재연결
+            if not client.is_connected():
+                print("텔레그램 연결 복구 시도...")
+                client.connect()
+
+            media_path = client.download_media(message)
+
+            if media_path and os.path.exists(media_path):
+                print(
+                    f"미디어 다운로드 성공: {message.id} "
+                    f"({attempt}/{DOWNLOAD_RETRIES}회)"
+                )
+                return media_path
+
+            raise RuntimeError("다운로드 결과가 비어 있습니다.")
+
+        except Exception as e:
+            print(
+                f"미디어 다운로드 실패: {message.id} "
+                f"({attempt}/{DOWNLOAD_RETRIES}회): {e}"
+            )
+
+            if attempt < DOWNLOAD_RETRIES:
+                print(
+                    f"{DOWNLOAD_RETRY_DELAY}초 후 재시도합니다."
+                )
+                time.sleep(DOWNLOAD_RETRY_DELAY)
+
+    raise RuntimeError(
+        f"미디어 다운로드 최종 실패: {message.id}"
+    )
+
+
 with TelegramClient(
-    StringSession(SESSION_STRING), API_ID, API_HASH
+    StringSession(SESSION_STRING),
+    API_ID,
+    API_HASH,
+    connection_retries=5,
+    retry_delay=5,
+    request_retries=5,
+    timeout=60,
+    auto_reconnect=True
 ) as client:
 
     source = find_dialog(client, SOURCE_ID)
@@ -99,12 +151,7 @@ with TelegramClient(
         destination_ids = []
 
         if message.media:
-            media_path = client.download_media(message)
-
-            if not media_path:
-                raise RuntimeError(
-                    f"미디어 다운로드 실패: {message.id}"
-                )
+            media_path = download_with_retry(client, message)
 
             try:
                 sent = client.send_file(
@@ -113,6 +160,7 @@ with TelegramClient(
                     caption=message.message or "",
                     reply_to=TOPIC_ID
                 )
+
             finally:
                 if os.path.exists(media_path):
                     os.remove(media_path)

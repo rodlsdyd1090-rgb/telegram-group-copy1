@@ -188,7 +188,7 @@ with TelegramClient(
             sent = client.send_message(
                 destination,
                 message.message,
-                link_preview=False,
+                link_preview=True,
                 reply_to=TOPIC_ID
             )
 

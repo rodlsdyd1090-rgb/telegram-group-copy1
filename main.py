@@ -23,6 +23,9 @@ STATE_FILE = "state.json"
 DOWNLOAD_RETRIES = 5
 DOWNLOAD_RETRY_DELAY = 10
 
+# 원본 삭제 여부를 한 번에 확인할 게시물 수
+CHECK_BATCH_SIZE = 100
+
 
 def find_dialog(client, target_id):
     for dialog in client.iter_dialogs():
@@ -114,26 +117,38 @@ with TelegramClient(
         print("최초 실행 완료. 이후 새 게시물부터 감시합니다.")
         raise SystemExit
 
-    # 1. 원본 게시물 삭제 여부 확인
-    for source_message_id, destination_ids in list(
-        state["copies"].items()
-    ):
-        original = client.get_messages(
-            source, ids=int(source_message_id)
+    # 1. 원본 게시물 삭제 여부 확인 (100개씩 묶어서 확인)
+    copy_items = list(state["copies"].items())
+
+    for start in range(0, len(copy_items), CHECK_BATCH_SIZE):
+        batch = copy_items[start:start + CHECK_BATCH_SIZE]
+
+        source_ids = [
+            int(source_message_id)
+            for source_message_id, _ in batch
+        ]
+
+        originals = client.get_messages(
+            source,
+            ids=source_ids
         )
 
-        if original is None:
-            client.delete_messages(
-                destination, destination_ids
-            )
+        for (source_message_id, destination_ids), original in zip(
+            batch, originals
+        ):
+            if original is None:
+                client.delete_messages(
+                    destination,
+                    destination_ids
+                )
 
-            print(
-                f"원본 삭제 확인: {source_message_id} "
-                "→ 목적지 복사본 삭제 완료"
-            )
+                print(
+                    f"원본 삭제 확인: {source_message_id} "
+                    "→ 목적지 복사본 삭제 완료"
+                )
 
-            del state["copies"][source_message_id]
-            save_state(state)
+                del state["copies"][source_message_id]
+                save_state(state)
 
     # 2. 새 게시물 확인
     messages = list(

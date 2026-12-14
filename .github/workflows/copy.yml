@@ -3,20 +3,21 @@ name: Telegram Group Copy
 
 on:
   schedule:
-    - cron: "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
+    - cron: "3,8,13,18,23,28,33,38,43,48,53,58 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# 동시에 여러 작업이 state.json을 수정하지 않도록 제한
+# 실행 누락 방지를 위해 대기열 최대 100개 허용
 concurrency:
   group: telegram-group-copy
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   copy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Get files
@@ -41,7 +42,6 @@ jobs:
           DESTINATION_GROUP_ID: ${{ secrets.DESTINATION_GROUP_ID }}
         run: python main.py
 
-      # 복사 프로그램이 실패하더라도 이미 저장된 진행 위치는 반영
       - name: Save message position
         if: always()
         run: |

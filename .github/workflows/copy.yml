@@ -3,21 +3,19 @@ name: Telegram Group Copy
 
 on:
   schedule:
-    - cron: "4,19,34,49 * * * *"
+    - cron: "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# 실행 누락 방지를 위해 대기열 최대 100개 허용
 concurrency:
   group: telegram-group-copy
-  queue: max
+  cancel-in-progress: false
 
 jobs:
   copy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
 
     steps:
       - name: Get files

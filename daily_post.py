@@ -7,12 +7,13 @@ from telethon.sessions import StringSession
 API_ID = int(os.environ["API_ID"])
 API_HASH = os.environ["API_HASH"]
 SESSION_STRING = os.environ["SESSION_STRING"]
+TELEGRAM_CONTACT = os.environ["TELEGRAM_CONTACT"]
 
 # 게시할 비공개 채널
 CHANNEL_ID = -1003927382958
 
-# 매일 게시할 고정 문구
-MESSAGE = """🎅 산타랠리 시즌! 연말 상승 흐름, 이번 기회 놓치지 마세요! 🎄
+# 매일 게시할 문구
+MESSAGE = f"""🎅 산타랠리 시즌! 연말 상승 흐름, 이번 기회 놓치지 마세요! 🎄
 
 연말을 앞두고 시장에 산타랠리 기대감이 커지고 있습니다.
 이럴 때일수록 중요한 건 시장 흐름을 정확히 파악하고 좋은 매매 기회를 놓치지 않는 것입니다!
@@ -27,7 +28,7 @@ MESSAGE = """🎅 산타랠리 시즌! 연말 상승 흐름, 이번 기회 놓�
 💬 계좌 이용 방법부터 증거금, 수수료까지 궁금하신 내용은 1:1로 안내해 드립니다.
 
 📲 1:1 무료 상담 문의
-👉 텔레그램 @choi712
+👉 텔레그램 {TELEGRAM_CONTACT}
 
 🎄 산타랠리 기대감이 커지는 연말 시장!
 좋은 기회는 준비된 사람에게 찾아옵니다.

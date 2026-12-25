@@ -27,4 +27,5 @@ jobs:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
           SESSION_STRING: ${{ secrets.SESSION_STRING }}
+          TELEGRAM_CONTACT: ${{ secrets.TELEGRAM_CONTACT }}
         run: python daily_post.py

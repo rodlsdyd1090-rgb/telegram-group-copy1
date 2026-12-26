@@ -2,8 +2,6 @@
 name: Daily Telegram Post
 
 on:
-  schedule:
-    - cron: '35 6 * * *'
   workflow_dispatch:
 
 jobs:
